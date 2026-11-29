@@ -208,6 +208,39 @@
   gap: 12px;
 }
 
+/* "Click" label with the 0.5 / 1 / 2 toggle under it */
+.click-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 0.5 / 1 / 2 click speed toggle */
+.click-mode-toggle {
+  display: flex;
+  gap: 2px;
+}
+
+.click-mode-toggle button {
+  width: 18px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.click-mode-toggle button.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #000;
+}
+
 .stem-row + .stem-row {
   border-top: 1px solid #191919;
 }

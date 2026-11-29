@@ -110,22 +110,16 @@
   user-select: none;
 }
 
-/* master - set apart with a divider and an orange cap */
+/* divider before click/master */
 
-.master-channel {
-  position: relative;
-  padding-left: 14px;
-}
-
-.master-channel::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8%;
-  bottom: 8%;
+.fader-divider {
+  flex-shrink: 0;
   width: 1px;
+  height: 84%;
   background: var(--border-strong);
 }
+
+/* master - orange cap */
 
 .master-channel .fader-label {
   color: var(--accent);

@@ -10,16 +10,18 @@ import {
   SpinnerIcon,
 } from "../components/Icons.jsx";
 import NoSongLoaded from "../components/NoSongLoaded.jsx";
+import ClickModeToggle from "../components/ClickModeToggle.jsx";
 import { useToast } from "../components/toast-context.js";
 import { loadStems } from "../utils/stemCache.js";
 import { formatTime } from "../utils/formatTime.js";
 import { removeExtension } from "../utils/fileName.js";
+import {
+  clickIndex,
+  defaultGain,
+  isClickStem,
+  switchClickGains,
+} from "../utils/clickTrack.js";
 import "../css/Studio.css";
-
-// metronome track starts muted so it isn't in mixes unless you turn it up
-function defaultGain(stem) {
-  return stem.startsWith("click.") ? 0 : 1;
-}
 
 export default function Studio() {
   const location = useLocation();
@@ -47,6 +49,8 @@ export default function Studio() {
     stemsData ? stemsData.json.map(defaultGain) : [],
   );
   const [masterGain, setMasterGain] = useState(1);
+  const [clickMode, setClickMode] = useState("click"); // which click track plays: click / click_half / click_double
+  const clickStem = stemsData ? clickIndex(stemsData.json, clickMode) : -1;
 
   // export popup
   const [showExport, setShowExport] = useState(false);
@@ -270,6 +274,22 @@ export default function Studio() {
     masterGainRef.current.gain.value = val;
   }
 
+  //  0.5 / 1 / 2 - all 3 click tracks play in sync, this just moves the volume to the chosen click track
+  function handleClickMode(name) {
+    const result = switchClickGains(stemsData.json, stemGains, clickMode, name);
+    if (!result) return;
+    setStemGains(result.next);
+    setClickMode(name);
+    // quick fade instead of an instant jump, so switching mid-song doesn't pop
+    const now = audioContextRef.current?.currentTime ?? 0;
+    nodesRef.current[result.from]?.gainNode.gain.setTargetAtTime(0, now, 0.01);
+    nodesRef.current[result.to]?.gainNode.gain.setTargetAtTime(
+      result.next[result.to],
+      now,
+      0.01,
+    );
+  }
+
   function stopAudio() {
     clearInterval(trackProgressIntervalRef.current);
     if (audioContextRef.current) audioContextRef.current.close();
@@ -331,7 +351,7 @@ export default function Studio() {
 
   function handleOpenInPractice() {
     // carry the fader levels over to practice
-    const songData = { ...stemsData, stemGains, masterGain };
+    const songData = { ...stemsData, stemGains, masterGain, clickMode };
     sessionStorage.setItem("songData", JSON.stringify(songData));
     navigate("/practice", { state: songData });
   }
@@ -343,6 +363,20 @@ export default function Studio() {
       </div>
     );
   }
+
+  // same seek bar on every track row
+  const progressBar = (
+    <input
+      className="stem-progress"
+      type="range"
+      min={0}
+      max={100}
+      step="any"
+      value={trackProgress}
+      onPointerDown={handleSeekPointerDown}
+      onChange={handleSeek}
+    />
+  );
 
   return (
     <div className="studio-page">
@@ -437,38 +471,64 @@ export default function Studio() {
       </div>
 
       <div className="stems-panel">
-        {stemsData?.json.map((stem, i) => (
-          <div className="stem-row" key={i}>
-            <span className="stem-name">{removeExtension(stem)}</span>
-            <input
-              className="stem-progress"
-              type="range"
-              min={0}
-              max={100}
-              step="any"
-              value={trackProgress}
-              onPointerDown={handleSeekPointerDown}
-              onChange={handleSeek}
-            />
+        {stemsData?.json.map(
+          (stem, i) =>
+            !isClickStem(stem) && (
+              <div className="stem-row" key={i}>
+                <span className="stem-name">{removeExtension(stem)}</span>
+                {progressBar}
+              </div>
+            ),
+        )}
+        {/* one row for the click, at the bottom, whichever of its 3 tracks is selected */}
+        {clickStem !== -1 && (
+          <div className="stem-row">
+            <div className="stem-name click-name">
+              Click
+              <ClickModeToggle
+                stems={stemsData.json}
+                mode={clickMode}
+                onChange={handleClickMode}
+              />
+            </div>
+            {progressBar}
           </div>
-        ))}
+        )}
       </div>
 
       <div className="controls-section">
         <div className="fader-panel">
-          {stemsData?.json.map((stem, i) => (
-            <div className="fader-channel" key={i}>
+          {stemsData?.json.map(
+            (stem, i) =>
+              !isClickStem(stem) && (
+                <div className="fader-channel" key={i}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={stemGains[i]}
+                    onChange={(e) => handleStemGain(e, i)}
+                  />
+                  <span className="fader-label">{removeExtension(stem)}</span>
+                </div>
+              ),
+          )}
+          {/* divider, then click and master on its right */}
+          <div className="fader-divider" />
+          {clickStem !== -1 && (
+            <div className="fader-channel">
               <input
                 type="range"
                 min={0}
                 max={1}
                 step={0.01}
-                value={stemGains[i]}
-                onChange={(e) => handleStemGain(e, i)}
+                value={stemGains[clickStem]}
+                onChange={(e) => handleStemGain(e, clickStem)}
               />
-              <span className="fader-label">{removeExtension(stem)}</span>
+              <span className="fader-label">Click</span>
             </div>
-          ))}
+          )}
           <div className="fader-channel master-channel">
             <input
               type="range"

@@ -156,39 +156,101 @@ def run_demucs(job_id, output_format, demucs_model):
         update_job_status(job_id, "Demucs Failed", str(e))
         raise
 
-CLICK_STEM = "click.flac"
-
-
 def run_beat_detection(job_id):
-    # Create a click track from the beats in the original audio. If it fails the job still succeeds, just without a click track
+    # Create the click tracks from the beats in the original audio. If it fails the job still succeeds, just without click tracks
     try:
         update_job_status(job_id, "Detecting Beats", None)
         job_directory = get_job_directory(job_id)
         audio_path = get_demucs_input_file(job_directory)
-        beats_path = os.path.join(job_directory, "beats.tsv")
-        click_path = os.path.join(job_directory, "output", CLICK_STEM)
+        beats_path = os.path.join(job_directory, "beats.tsv")  # raw beat_this output, kept as is
 
         subprocess.run(["beat_this", audio_path, "-o", beats_path, "--gpu=-1", "--model", "final0"],
                        check=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        write_click_track(beats_path, audio_path, click_path)
+
+        beats, downbeats = read_beats(beats_path)
+        # beats = add_count_in(clean_beats(beats))
+        beats = clean_beats(beats)
+        click_tracks = {
+            "click.flac": beats,                            # normal
+            "click_half.flac": half_time(beats, downbeats),  # every other beat
+            "click_double.flac": double_time(beats),        # a click between every beat
+        }
+        for file_name, times in click_tracks.items():
+            write_click_track(times, audio_path, os.path.join(job_directory, "output", file_name))
     except Exception as e:
         logger.warning(f"Beat detection failed for job {job_id}: {e}")
 
 
-def write_click_track(beats_path, audio_path, click_path):
+def read_beats(beats_path):
+    # beat_this writes one beat per line: time_stamp_in_seconds\beat_number in the measure
+    beats, downbeats = [], []
+    with open(beats_path) as file:
+        for line in file:
+            parts = line.split()
+            if not parts:
+                continue
+            beats.append(float(parts[0]))
+            if len(parts) > 1 and parts[1] == "1":
+                downbeats.append(float(parts[0]))
+    return beats, downbeats
+
+
+def clean_beats(beats):
+    import numpy as np
+    if len(beats) < 8:
+        return beats
+
+    gaps = np.diff(beats)
+    def local_tempo(i):  # typical gap around beat i
+        return float(np.median(gaps[max(0, i - 8):i + 8]))
+
+    cleaned = [beats[0]]
+    for i in range(1, len(beats)):
+        tempo = local_tempo(i)
+        gap = beats[i] - cleaned[-1]
+        if tempo <= 0:
+            cleaned.append(beats[i])
+            continue
+        if gap < tempo * 0.7:
+            continue  # too close to the last beat - an extra one
+        missing = round(gap / tempo) - 1
+        step = gap / (missing + 1)
+        for _ in range(missing):  # fill missed beats in between, evenly spaced
+            cleaned.append(cleaned[-1] + step)
+        cleaned.append(beats[i])
+    return cleaned
+
+
+# def add_count_in(beats):
+#     # keep clicking at the opening tempo back to the start of the song, over the silence/intro
+#     import numpy as np
+#     if len(beats) < 5:
+#         return beats
+#     spacing = float(np.median(np.diff(beats[:5])))
+#     while beats[0] - spacing >= 0:
+#         beats.insert(0, beats[0] - spacing)
+#     return beats
+
+
+def half_time(beats, downbeats):
+    # every other beat - start on whichever half lands on more downbeats, so it clicks 1 and 3
+    def downbeats_hit(half):
+        return sum(any(abs(beat - downbeat) < 0.07 for downbeat in downbeats) for beat in half)
+    return max(beats[0::2], beats[1::2], key=downbeats_hit)
+
+
+def double_time(beats):
+    # every beat plus one halfway to the next
+    doubled = []
+    for beat, next_beat in zip(beats, beats[1:]):
+        doubled += [beat, (beat + next_beat) / 2]
+    return doubled + beats[-1:]
+
+
+def write_click_track(beats, audio_path, click_path):
     # create silent track the length of the audio, with a click on every beat
     import numpy as np
     import soundfile as sf
-
-    # create list of timestamps
-    with open(beats_path) as file:
-        beats = [float(line.split()[0]) for line in file if line.strip()]
-
-    # count in beats on silence before audio begins
-    if len(beats) >= 5:
-        spacing = np.median(np.diff(beats[:5]))
-        while beats[0] - spacing >= 0:
-            beats.insert(0, beats[0] - spacing)
 
     info = sf.info(audio_path)
     sample_rate = info.samplerate
@@ -208,8 +270,8 @@ def write_click_track(beats_path, audio_path, click_path):
         piece = click[:len(track) - start]  # cut off clicks that would run past the end
         track[start:start + len(piece)] += piece # write the click into the track at this beat
 
-    # place 2 copies side-by-side for stereo, axis 1 = cols
-    sf.write(click_path, np.stack([track, track], axis=1), sample_rate)
+    # mono
+    sf.write(click_path, track, sample_rate)
 
 
 def get_job_directory(job_id):
@@ -323,7 +385,8 @@ def render_mix(job_id, gains, output_format, save_to_server):
     for i, stem in enumerate(stems):
         gain = min(max(float(gains.get(stem, 1.0)), 0.0), 1.0)
         inputs += ["-i", os.path.join(stems_dir, stem)]
-        filters.append(f"[{i}:a]volume={gain}[a{i}]")
+        # make every input stereo first - the click tracks are mono, and a mono input can turn the whole mix mono
+        filters.append(f"[{i}:a]aformat=channel_layouts=stereo,volume={gain}[a{i}]")
     mix_inputs = "".join(f"[a{i}]" for i in range(len(stems)))
     filters.append(f"{mix_inputs}amix=inputs={len(stems)}:normalize=0[out]")
 

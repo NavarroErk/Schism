@@ -15,6 +15,7 @@ import { useToast } from "../components/toast-context.js";
 import { loadStems } from "../utils/stemCache.js";
 import { formatTime as formatClock } from "../utils/formatTime.js";
 import { removeExtension } from "../utils/fileName.js";
+import { clickIndex, defaultGain, isClickStem } from "../utils/clickTrack.js";
 import "../css/Practice.css";
 
 // circle geometry
@@ -31,7 +32,7 @@ export default function Practice() {
     location.state || JSON.parse(sessionStorage.getItem("songData"));
   const initialGains =
     practiceData?.stemGains ||
-    (practiceData ? Array(practiceData.json.length).fill(1) : []);
+    (practiceData ? practiceData.json.map(defaultGain) : []);
 
   const audioContextRef = useRef(null);
   const audioBuffersRef = useRef(null);
@@ -66,6 +67,11 @@ export default function Practice() {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [masterGain, setMasterGain] = useState(practiceData?.masterGain ?? 1);
   const [seekMode, setSeekMode] = useState("circle"); // "circle" / "line"
+  // which click track plays (click / click_half / click_double) - picked in Studio, no toggle here for now
+  const clickMode = practiceData?.clickMode ?? "click";
+  const clickStem = practiceData
+    ? clickIndex(practiceData.json, clickMode)
+    : -1;
 
   // declared before the useEffect below, which calls stopAudio on unmount
   function setPlaying(value) {
@@ -504,19 +510,37 @@ export default function Practice() {
 
   const faders = (
     <div className="practice-fader-panel">
-      {practiceData?.json.map((stem, i) => (
-        <div className="fader-channel" key={i}>
+      {practiceData?.json.map(
+        (stem, i) =>
+          !isClickStem(stem) && (
+            <div className="fader-channel" key={i}>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={stemGains[i]}
+                onChange={(e) => handleStemGain(e, i)}
+              />
+              <span className="fader-label">{removeExtension(stem)}</span>
+            </div>
+          ),
+      )}
+      {/* divider, then click and master on its right */}
+      <div className="fader-divider" />
+      {clickStem !== -1 && (
+        <div className="fader-channel">
           <input
             type="range"
             min={0}
             max={1}
             step={0.01}
-            value={stemGains[i]}
-            onChange={(e) => handleStemGain(e, i)}
+            value={stemGains[clickStem]}
+            onChange={(e) => handleStemGain(e, clickStem)}
           />
-          <span className="fader-label">{removeExtension(stem)}</span>
+          <span className="fader-label">Click</span>
         </div>
-      ))}
+      )}
       <div className="fader-channel master-channel">
         <input
           type="range"
