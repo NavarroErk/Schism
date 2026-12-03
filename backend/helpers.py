@@ -358,13 +358,22 @@ def update_job_status(job_id, status, error = None):
 
 
 
+# order for the stems to be displayed on the frontend
+STEM_ORDER = ["guitar", "bass", "drums", "vocals", "piano", "other"]
+
+
 def get_stem_file_names(job_id):
     # everything in output/ ; except exported mixes
     stems_dir = os.path.join(get_job_directory(job_id), "output")
-    return [
+    stems = [
         stem for stem in os.listdir(stems_dir)
         if not os.path.splitext(stem)[0].endswith(MIX_SUFFIX)
     ]
+    # STEM_ORDER first
+    def position(stem):
+        name = os.path.splitext(stem)[0]
+        return (STEM_ORDER.index(name) if name in STEM_ORDER else len(STEM_ORDER), name)
+    return sorted(stems, key=position)
 
 
 def render_mix(job_id, gains, output_format, save_to_server):
