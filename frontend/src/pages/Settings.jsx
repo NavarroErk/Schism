@@ -5,6 +5,8 @@ import {
 } from "../utils/settings.js";
 import "../css/Settings.css";
 
+const version = import.meta.env.VITE_APP_VERSION || "dev";
+
 export default function Settings() {
   const [dependencyStatus, setDependencyStatus] = useState(null);
   const [isUnreachable, setIsUnreachable] = useState(false);
@@ -44,8 +46,8 @@ export default function Settings() {
           />
         </div>
         <p className="setting-info">
-          Faster loading in Studio and Practice. Exports still use the
-          original stems.
+          Faster loading in Studio and Practice. Exports still use the original
+          stems.
         </p>
       </section>
 
@@ -53,9 +55,13 @@ export default function Settings() {
       ffmpeg | winget install Gyan.FFmpeg |	brew install ffmpeg |	sudo apt install ffmpeg*/}
       <section className="status-box">
         <div className="status-box-header">
-          <span className="status-box-title">System status</span>
+          <span className="status-box-title">
+            System status <span className="app-version">{version}</span>
+          </span>
           {dependencyStatus && (
-            <span className="status-box-overall">{dependencyStatus.status}</span>
+            <span className="status-box-overall">
+              {dependencyStatus.status}
+            </span>
           )}
         </div>
 
