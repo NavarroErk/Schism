@@ -1,11 +1,26 @@
 // the server makes 3 click tracks per job. Only one plays at a time, the others sit at 0 volume
 import { removeExtension } from "./fileName.js";
 
-export const CLICK_MODES = [
-  { name: "click_half", label: "½", title: "Half time" },
-  { name: "click", label: "1", title: "Normal" },
-  { name: "click_double", label: "2", title: "Double time" },
+// in tap order: 1x -> 2x -> 0.5x -> back to 1x
+const CLICK_MODES = [
+  { name: "click", label: "1x" },
+  { name: "click_double", label: "2x" },
+  { name: "click_half", label: "0.5x" },
 ];
+
+export function clickModeLabel(name) {
+  return CLICK_MODES.find((mode) => mode.name === name)?.label ?? "";
+}
+
+// the mode after this one that the job has, or null if there's nothing to switch to (older jobs only have 1x)
+export function nextClickMode(stems, current) {
+  const available = CLICK_MODES.filter(
+    (mode) => clickIndex(stems, mode.name) !== -1,
+  );
+  if (available.length < 2) return null;
+  const i = available.findIndex((mode) => mode.name === current);
+  return available[(i + 1) % available.length].name;
+}
 
 export function isClickStem(stem) {
   return CLICK_MODES.some((mode) => removeExtension(stem) === mode.name);

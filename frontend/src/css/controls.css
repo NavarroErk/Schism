@@ -9,13 +9,13 @@
   justify-content: center;
   gap: 8px;
   height: 100%;
-  min-width: 44px;
+  min-width: 34px; /* reduced min-width for faders to fit on narrow screen */
 }
 
 .fader-channel input[type="range"] {
   writing-mode: vertical-lr;
   direction: rtl;
-  width: 40px;
+  width: 32px;
   height: calc(100% - 28px);
   margin: 0;
   -webkit-appearance: none;
@@ -57,9 +57,9 @@
 /* fader cap - dark body, grip lines, orange center line */
 .fader-channel input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 34px;
+  width: 28px;
   height: 20px;
-  margin-left: -14px;
+  margin-left: -11px; /* centers the cap on the 6px groove: (6 - 28) / 2 */
   border: 1px solid #3c3c3c;
   border-radius: 4px;
   background:
@@ -73,7 +73,7 @@
 }
 
 .fader-channel input[type="range"]::-moz-range-thumb {
-  width: 34px;
+  width: 28px;
   height: 20px;
   box-sizing: border-box;
   border: 1px solid #3c3c3c;
@@ -147,6 +147,29 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
     0 3px 8px rgba(0, 0, 0, 0.7),
     0 0 10px rgba(255, 138, 31, 0.25);
+}
+
+/* stem icons instead of names (lucide-react library) - name still shows on hover */
+.stem-icon {
+  position: relative;
+  display: inline-flex;
+  color: var(--accent);
+}
+
+/* small letter in the empty bottom-right corner of an icon - the "B" that turns the guitar into bass. Padding to avoid icon clipping*/
+.stem-icon:has(.stem-badge) {
+  padding: 0 3px 3px 0;
+}
+
+.stem-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* transport buttons - skip / play / skip */
@@ -231,7 +254,6 @@
 
 /* small square icon buttons (studio header, seek toggle) */
 
-.icon-btn,
 .studio-header-btns > button,
 .seek-toggle {
   display: flex;
@@ -247,7 +269,6 @@
   font-size: 1.15rem;
 }
 
-.icon-btn:hover:not(:disabled),
 .studio-header-btns > button:hover:not(:disabled),
 .seek-toggle:hover:not(:disabled) {
   color: var(--accent);

@@ -1,31 +1,31 @@
 import { useState, useRef, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import {
   Back10Icon,
   DownloadIcon,
   Forward10Icon,
-  HeadphonesIcon,
   PauseIcon,
   PlayIcon,
   SpinnerIcon,
 } from "../components/Icons.jsx";
 import NoSongLoaded from "../components/NoSongLoaded.jsx";
-import ClickModeToggle from "../components/ClickModeToggle.jsx";
+import StemName from "../components/StemName.jsx";
 import { useToast } from "../components/toast-context.js";
 import { loadStems } from "../utils/stemCache.js";
 import { formatTime } from "../utils/formatTime.js";
 import { removeExtension } from "../utils/fileName.js";
 import {
   clickIndex,
+  clickModeLabel,
   defaultGain,
   isClickStem,
+  nextClickMode,
   switchClickGains,
 } from "../utils/clickTrack.js";
 import "../css/Studio.css";
 
 export default function Studio() {
   const location = useLocation();
-  const navigate = useNavigate();
   const showToast = useToast();
 
   const audioContextRef = useRef(null);
@@ -45,11 +45,12 @@ export default function Studio() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [duration, setDuration] = useState(0); // seconds, set once stems load
 
+  // mixer starts where it was left (in Studio or Practice), or at the defaults for a newly opened song
   const [stemGains, setStemGains] = useState(
-    stemsData ? stemsData.json.map(defaultGain) : [],
+    stemsData?.stemGains ?? (stemsData ? stemsData.json.map(defaultGain) : []),
   );
-  const [masterGain, setMasterGain] = useState(1);
-  const [clickMode, setClickMode] = useState("click"); // which click track plays: click / click_half / click_double
+  const [masterGain, setMasterGain] = useState(stemsData?.masterGain ?? 1);
+  const [clickMode, setClickMode] = useState(stemsData?.clickMode ?? "click"); // which click track plays: click / click_half / click_double
   const clickStem = stemsData ? clickIndex(stemsData.json, clickMode) : -1;
 
   // export popup
@@ -82,6 +83,14 @@ export default function Studio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // keep the mixer saved with the song, so switching to Practice (and back) keeps the levels
+  useEffect(() => {
+    const song = JSON.parse(sessionStorage.getItem("songData"));
+    if (song?.jobId !== stemsData?.jobId) return;
+    const mix = { stemGains, masterGain, clickMode };
+    sessionStorage.setItem("songData", JSON.stringify({ ...song, ...mix }));
+  }, [stemsData?.jobId, stemGains, masterGain, clickMode]);
+
   async function getStemFiles() {
     try {
       if (!audioContextRef.current) {
@@ -89,12 +98,11 @@ export default function Studio() {
       }
       // stems feed into master gain before the speakers
       masterGainRef.current = audioContextRef.current.createGain();
+      masterGainRef.current.gain.value = masterGain;
       masterGainRef.current.connect(audioContextRef.current.destination);
       const buffers = await loadStems(stemsData.jobId, stemsData.json);
       audioBuffersRef.current = buffers;
       setDuration(buffers[0]?.duration ?? 0);
-
-      setStemGains(stemsData.json.map(defaultGain));
       setIsLoaded(true);
       createNodes();
     } catch (error) {
@@ -274,8 +282,11 @@ export default function Studio() {
     masterGainRef.current.gain.value = val;
   }
 
-  //  0.5 / 1 / 2 - all 3 click tracks play in sync, this just moves the volume to the chosen click track
-  function handleClickMode(name) {
+  // tapping the metronome: 1x -> 2x -> 0.5x -> back to 1x
+  // all 3 click tracks play in sync, this just moves the volume to the chosen click track
+  function handleClickMode() {
+    const name = nextClickMode(stemsData.json, clickMode);
+    if (!name) return;
     const result = switchClickGains(stemsData.json, stemGains, clickMode, name);
     if (!result) return;
     setStemGains(result.next);
@@ -349,12 +360,6 @@ export default function Studio() {
     }
   }
 
-  function handleOpenInPractice() {
-    // carry the fader levels over to practice
-    const songData = { ...stemsData, stemGains, masterGain, clickMode };
-    sessionStorage.setItem("songData", JSON.stringify(songData));
-    navigate("/practice", { state: songData });
-  }
   // opened with nothing from the queue and nothing saved in this tab
   if (!stemsData) {
     return (
@@ -394,9 +399,6 @@ export default function Studio() {
         </div>
 
         <div className="studio-header-btns">
-          <button onClick={handleOpenInPractice} title="Open in practice">
-            <HeadphonesIcon />
-          </button>
           <button
             className={showExport ? "is-open" : ""}
             onClick={() => setShowExport(!showExport)}
@@ -475,7 +477,9 @@ export default function Studio() {
           (stem, i) =>
             !isClickStem(stem) && (
               <div className="stem-row" key={i}>
-                <span className="stem-name">{removeExtension(stem)}</span>
+                <span className="stem-name">
+                  <StemName name={removeExtension(stem)} />
+                </span>
                 {progressBar}
               </div>
             ),
@@ -483,13 +487,22 @@ export default function Studio() {
         {/* one row for the click, at the bottom, whichever of its 3 tracks is selected */}
         {clickStem !== -1 && (
           <div className="stem-row">
-            <div className="stem-name click-name">
-              Click
-              <ClickModeToggle
-                stems={stemsData.json}
-                mode={clickMode}
-                onChange={handleClickMode}
-              />
+            <div className="stem-name">
+              {nextClickMode(stemsData.json, clickMode) ? (
+                // tap the metronome to change the click speed
+                <span className="click-speed">
+                  <button
+                    onClick={handleClickMode}
+                    title="Click speed - tap to change"
+                  >
+                    <StemName name="click" />
+                  </button>
+                  {clickModeLabel(clickMode)}
+                </span>
+              ) : (
+                // older jobs only have the 1x click track
+                <StemName name="click" />
+              )}
             </div>
             {progressBar}
           </div>
@@ -510,7 +523,9 @@ export default function Studio() {
                     value={stemGains[i]}
                     onChange={(e) => handleStemGain(e, i)}
                   />
-                  <span className="fader-label">{removeExtension(stem)}</span>
+                  <span className="fader-label">
+                    <StemName name={removeExtension(stem)} />
+                  </span>
                 </div>
               ),
           )}
@@ -526,7 +541,9 @@ export default function Studio() {
                 value={stemGains[clickStem]}
                 onChange={(e) => handleStemGain(e, clickStem)}
               />
-              <span className="fader-label">Click</span>
+              <span className="fader-label">
+                <StemName name="click" />
+              </span>
             </div>
           )}
           <div className="fader-channel master-channel">
@@ -538,7 +555,9 @@ export default function Studio() {
               value={masterGain}
               onChange={handleMasterGain}
             />
-            <span className="fader-label">Master</span>
+            <span className="fader-label">
+              <StemName name="master" />
+            </span>
           </div>
         </div>
         <div className="transport-bar">

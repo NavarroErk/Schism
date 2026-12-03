@@ -71,6 +71,13 @@
   filter: drop-shadow(0 0 5px rgba(255, 138, 31, 0.55));
 }
 
+/* monospace to prevent shifting from timestamp changing */
+svg .current-time,
+svg .total-time,
+.line-time {
+  font-family: var(--mono);
+}
+
 svg .current-time {
   font-size: 36px;
   font-weight: 600;
@@ -274,6 +281,40 @@ svg .marker-b text {
   color: var(--text-muted);
 }
 
+/* speed label/value on the left, click label/type on the right */
+.speed-header {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.click-modes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.click-modes button {
+  min-width: 26px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: none;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+
+.click-modes button.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 .speed-label strong {
   display: inline-block;
   min-width: 4ch;
@@ -417,7 +458,9 @@ svg .marker-b text {
     flex-shrink: 0;
   }
 
-  .practice-mobile .speed-control input[type="range"] {
+  /* header row matches the slider, so Speed and Click line up with its ends */
+  .practice-mobile .speed-control input[type="range"],
+  .practice-mobile .speed-header {
     width: 80%;
   }
 
