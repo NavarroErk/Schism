@@ -8,7 +8,7 @@ Self-hosted stem separation. Paste a link or drop in an audio file, and Schism s
 
    ![Home](docs/home.png)
 
-2. **It waits in the Queue.** Jobs run one at a time. URL jobs download the audio first with yt-dlp, then Demucs splits it into stems.
+2. **It waits in the Queue.** Jobs run one at a time. URL jobs download the audio first with yt-dlp, then Demucs splits it into stems and the beats are detected for the click track.
 
    ![Queue](docs/queue.png)
 
@@ -27,8 +27,9 @@ Self-hosted stem separation. Paste a link or drop in an audio file, and Schism s
   - **`htdemucs`:** 4 stems: vocals, drums, bass, other.
   - **`htdemucs_6s`:** 6 stems. Adds guitar and piano.
   - **`htdemucs_ft`:** fine-tuned 4 stems. Cleaner, but about 4x slower.
-- **Studio.** Mix the audio with a fader for each stem, then export the mix to your device or save it on the server (or both).
+- **Studio.** Mix the audio with a fader for each stem, then export the mix to your device or save it on the server (or both). Your levels carry over when you switch to Practice and back.
 - **Practice.** Mute or turn down any stem, control the audio speed without changing its pitch, and loop a section. Requires HTTPS (see [HTTPS for Practice](#https-for-practice)).
+- **Click track.** A metronome built from the song's own beats, at 0.5x, 1x or 2x. See [Click track](#click-track).
 - **Queue.** Jobs run one at a time. Rename, retry or delete them.
 - **Works on your phone.** Over HTTPS, it can also be installed to your home screen as a PWA (Progressive Web App), built with [vite-plugin-pwa](https://vite-pwa-org.netlify.app).
 
@@ -112,7 +113,7 @@ Your data in `data/` is kept.
 | Folder        | What's in it                                                                     |
 | ------------- | -------------------------------------------------------------------------------- |
 | `data/jobs`   | Every job: the original audio, the stems, and any mixes saved to the server.     |
-| `data/models` | Demucs models, downloaded the first time each model is used (80 to 320 MB each). |
+| `data/models` | Demucs and beat detection models, downloaded the first time each one is used.    |
 | `data/logs`   | Server logs.                                                                     |
 
 Jobs stay until you delete them in the Queue, so `data/jobs` grows over time. A job takes roughly 50 to 800 MB depending on the audio length, number of stems, and output format.
@@ -168,9 +169,18 @@ Once a job is added, it can't be cancelled or removed from the queue while it's 
 
 By default, Studio and Practice play smaller MP3 copies of WAV and FLAC stems so they load faster (MP3 jobs are already small and play as they are). The copies are made the first time you open a job and kept in the job's `preview` folder. Exports always use the original stems, so this never affects export quality. Turn it off in Settings to play the originals.
 
-### Stem quality
+### Click track
 
-Stems are made by [Demucs](https://github.com/adefossez/demucs), an AI model that estimates each instrument from the mixed song. Results depend on the audio: expect some minor bleed between stems. Instruments the model doesn't have a stem for end up in "other".
+After splitting, Schism finds the song's beats with [beat_this](https://github.com/CPJKU/beat_this) and builds a click track from them. This adds a little time to each job. It starts muted, so turn up its fader to hear it.
+
+To switch between 1x, 2x and 0.5x, tap the metronome icon in Studio, or use the Click buttons next to Speed in Practice.
+
+Jobs split before v1.1.0 do not have a click track.
+
+### Quality
+
+- **Stems:** Stems are made by [Demucs](https://github.com/adefossez/demucs), an AI model that estimates each instrument from the mixed song. Results depend on the audio: expect some minor bleed between stems. Instruments the model doesn't have a stem for end up in "other".
+- **Click track:** It's still early. It holds up well on songs with a steady tempo, but it can drift on tempo changes or tricky timing.
 
 ### HTTPS for Practice
 
