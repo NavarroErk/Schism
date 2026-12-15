@@ -167,18 +167,62 @@ def run_beat_detection(job_id):
         subprocess.run(["beat_this", audio_path, "-o", beats_path, "--gpu=-1", "--model", "final0"],
                        check=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
-        beats, downbeats = read_beats(beats_path)
-        # beats = add_count_in(clean_beats(beats))
-        beats = clean_beats(beats)
-        click_tracks = {
-            "click.flac": beats,                            # normal
-            "click_half.flac": half_time(beats, downbeats),  # every other beat
-            "click_double.flac": double_time(beats),        # a click between every beat
-        }
-        for file_name, times in click_tracks.items():
-            write_click_track(times, audio_path, os.path.join(job_directory, "output", file_name))
+        build_click_tracks(job_directory, [])
     except Exception as e:
         logger.warning(f"Beat detection failed for job {job_id}: {e}")
+
+
+# click track edits- [start, end] ranges (seconds) the user removed clicks from in Studio's edit mode
+CLICK_EDITS_FILE = "click_edits.json"
+CLICK_LENGTH = 0.04  # seconds - one click sound
+click_lock = threading.Lock()  # one click rebuild at a time
+
+
+def get_click_edits(job_id):
+    path = os.path.join(get_job_directory(job_id), CLICK_EDITS_FILE)
+    if not os.path.exists(path):
+        return []
+    with open(path) as file:
+        return json.load(file)
+
+
+def set_click_edits(job_id, edits):
+    # rebuild the click tracks with these edits, then save them. If the rebuild fails, the old click tracks and edits stay
+    with click_lock:
+        job_directory = get_job_directory(job_id)
+        build_click_tracks(job_directory, edits)
+        with open(os.path.join(job_directory, CLICK_EDITS_FILE), "w") as file:
+            json.dump(edits, file)
+    return edits
+
+
+def build_click_tracks(job_directory, edits):
+    # remakes all 3 click tracks from the detected beats, skipping clicks inside the edited ranges
+    beats, downbeats = read_beats(os.path.join(job_directory, "beats.tsv"))
+    # beats = add_count_in(clean_beats(beats))
+    beats = clean_beats(beats)
+    click_tracks = {
+        "click.flac": beats,                            # normal
+        "click_half.flac": half_time(beats, downbeats),  # every other beat
+        "click_double.flac": double_time(beats),        # a click between every beat
+    }
+
+    # build all 3 first, so a failure part way through leaves the old files untouched
+    audio_path = get_demucs_input_file(job_directory)
+    rendered = {name: render_click_track(remove_edited_clicks(times, edits), audio_path)
+                for name, times in click_tracks.items()}
+
+    for name, (track, sample_rate) in rendered.items():
+        write_click_track(track, sample_rate, os.path.join(job_directory, "output", name))
+        # the compressed copy is out of date now, it gets remade the next time it's opened
+        preview = os.path.join(job_directory, "preview", os.path.splitext(name)[0] + ".mp3")
+        if os.path.exists(preview):
+            os.remove(preview)
+
+
+def remove_edited_clicks(times, edits):
+    # drop any click that sounds inside an edited range, even if the range only covers part of it to avoid leftover audio from orphaned clicks
+    return [t for t in times if not any(t < end and t + CLICK_LENGTH > start for start, end in edits)]
 
 
 def read_beats(beats_path):
@@ -247,7 +291,7 @@ def double_time(beats):
     return doubled + beats[-1:]
 
 
-def write_click_track(beats, audio_path, click_path):
+def render_click_track(beats, audio_path):
     # create silent track the length of the audio, with a click on every beat
     import numpy as np
     import soundfile as sf
@@ -258,7 +302,7 @@ def write_click_track(beats, audio_path, click_path):
 
     # making the click sound
     # evenly spaced timestamps over the course of 40ms
-    t = np.arange(int(sample_rate * 0.04)) / sample_rate
+    t = np.arange(int(sample_rate * CLICK_LENGTH)) / sample_rate
     # amplitude at each evenly spaced point in time of 1 click sample (40ms)
     click = np.sin(2 * np.pi * 1000 * t) * np.exp(-t * 100)
 
@@ -270,8 +314,15 @@ def write_click_track(beats, audio_path, click_path):
         piece = click[:len(track) - start]  # cut off clicks that would run past the end
         track[start:start + len(piece)] += piece # write the click into the track at this beat
 
-    # mono
-    sf.write(click_path, track, sample_rate)
+    return track, sample_rate
+
+
+def write_click_track(track, sample_rate, click_path):
+    import soundfile as sf
+    # mono. Written to a temp file first, so the real one is never half written
+    temp_path = f"{click_path}.tmp"
+    sf.write(temp_path, track, sample_rate, format="FLAC")
+    os.replace(temp_path, click_path)
 
 
 def get_job_directory(job_id):
@@ -363,11 +414,11 @@ STEM_ORDER = ["guitar", "bass", "drums", "vocals", "piano", "other"]
 
 
 def get_stem_file_names(job_id):
-    # everything in output/ ; except exported mixes
+    # everything in output/ ; except exported mixes and click tracks mid-rebuild (.tmp)
     stems_dir = os.path.join(get_job_directory(job_id), "output")
     stems = [
         stem for stem in os.listdir(stems_dir)
-        if not os.path.splitext(stem)[0].endswith(MIX_SUFFIX)
+        if not os.path.splitext(stem)[0].endswith(MIX_SUFFIX) and not stem.endswith(".tmp")
     ]
     # STEM_ORDER first
     def position(stem):

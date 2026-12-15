@@ -36,3 +36,20 @@ export function loadStems(jobId, fileNames) {
 
   return promise;
 }
+
+// downloads click tracks again after they changed on the server from an edit
+// the ?v= makes a new URL, so the browser can't hand back its old copy
+export function reloadStems(jobId, fileNames) {
+  const compressed = getCompressedPlayback();
+  const version = Date.now();
+  if (!decodeContext) decodeContext = new AudioContext();
+  return Promise.all(
+    fileNames.map(async (fileName) => {
+      const response = await fetch(
+        `/api/jobs/${jobId}/stem/${fileName}?compressed=${compressed}&v=${version}`,
+      );
+      if (!response.ok) throw new Error(`Couldn't load ${fileName}`);
+      return decodeContext.decodeAudioData(await response.arrayBuffer());
+    }),
+  );
+}

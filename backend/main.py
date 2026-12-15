@@ -9,7 +9,7 @@ import logging
 import os
 from logging.handlers import RotatingFileHandler
 import shutil
-from helpers import check_dependencies, get_jobs_data, process_url_job, process_file_job, update_job_status, find_job_by_id, sanitize_filename, get_job_directory, get_stem_file_names, render_mix, get_job_timestamp, rename_job, TERMINAL_STATUSES, get_demucs_input_file, get_compressed_stem, job_queue, start_job_worker, add_job, remove_job
+from helpers import check_dependencies, get_jobs_data, process_url_job, process_file_job, update_job_status, find_job_by_id, sanitize_filename, get_job_directory, get_stem_file_names, render_mix, get_job_timestamp, rename_job, TERMINAL_STATUSES, get_demucs_input_file, get_compressed_stem, job_queue, start_job_worker, add_job, remove_job, get_click_edits, set_click_edits
 
 
 @asynccontextmanager
@@ -113,6 +113,27 @@ def get_stem_file(id: str, stemFileName: str, compressed: bool = False):
     if compressed:
         stem_path = get_compressed_stem(stem_path)
     return FileResponse(stem_path)
+
+
+# click track edits - [start, end] ranges (seconds) with the clicks removed, oldest first
+class ClickEditsRequest(BaseModel):
+    edits: list[tuple[float, float]]
+
+@app.get("/api/jobs/{id}/click-edits")
+def get_click_edits_by_id(id: str):
+    if find_job_by_id(id) is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {"edits": get_click_edits(id)}
+
+@app.put("/api/jobs/{id}/click-edits")
+def save_click_edits(id: str, request: ClickEditsRequest):
+    # rebuilds the job's click tracks, runs quickly so no waiting in the queue
+    if find_job_by_id(id) is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    try:
+        return {"edits": set_click_edits(id, [list(edit) for edit in request.edits])}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Couldn't rebuild the click tracks: {e}")
 
         
 

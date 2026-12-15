@@ -1,6 +1,4 @@
 .studio-page {
-  --lane-h: 44px;
-
   height: calc(100% - var(--navbar-height));
   display: flex;
   flex-direction: column;
@@ -58,6 +56,57 @@
   color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+.studio-header-btns > button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* selected range while editing the click track. Fixed width to avoid pushing things around them */
+.click-edit-range {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.click-edit-range input {
+  width: 8ch;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
+/* click track edit mode */
+
+/* grayed out - the other tracks while editing, the click while it's being rebuilt */
+.is-dimmed {
+  opacity: 0.35;
+}
+
+/* on top of the click track in edit mode - drag to select, tap to seek */
+.click-select {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.click-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.18);
+  border-left: 1px solid #fff;
+  border-right: 1px solid #fff;
+  pointer-events: none;
 }
 
 /* export popup */
@@ -191,7 +240,8 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  padding: 8px 14px;
+  /* left padding matches the gap before the lanes for icons to sit centered between the edge and the lanes */
+  padding: 8px 6px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -205,25 +255,21 @@
   min-height: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
+  /* each lane fills its row, with a small gap above and below, centered at any size */
+  container-type: size;
+  --lane-fit: calc(100cqh - 8px);
 }
 
-/* metronome with its speed next to it - metronome icon only is tappable */
+/* the click row's label is its speed (1x / 2x / 0.5x) - tap it to change */
 .click-speed {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--accent);
-  letter-spacing: 0.02em;
-  text-transform: none;
-}
-
-.click-speed button {
-  display: flex;
   padding: 0;
   border: none;
   background: none;
-  color: inherit;
+  color: var(--accent);
+  font: inherit;
+  letter-spacing: 0.02em;
+  text-transform: none;
   cursor: pointer;
 }
 
@@ -232,8 +278,10 @@
 }
 
 .stem-name {
-  width: 64px;
+  width: 28px; /* just fits an icon or "0.5x", so the waveforms get the rest */
   flex-shrink: 0;
+  display: flex; /* center the icon */
+  justify-content: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -244,18 +292,36 @@
   color: var(--text-muted);
 }
 
-.stem-progress {
-  touch-action: none; /* drags belong to the slider, so the browser doesn't cancel the scrub to scroll */
+/* one track's lane- the waveform, with the see-through seek bar on top */
+.stem-lane {
+  position: relative;
   flex: 1;
   min-width: 0;
-  height: var(--lane-h);
+  height: var(--lane-fit);
+  border-radius: 6px;
+  background: #0b0b0b;
+}
+
+.stem-waveform {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stem-progress {
+  touch-action: none; /* drags belong to the slider, so the browser doesn't cancel the scrub to scroll */
+  position: relative; /* keeps it above the waveform */
+  display: block;
+  width: 100%;
+  height: var(--lane-fit);
   margin: 0;
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
   background: transparent;
   border-radius: 6px;
-  /* clips the thumb's fill shadow to the lane */
+  /* clips the playhead's glow to the lane */
   overflow: hidden;
 }
 
@@ -268,51 +334,39 @@
   outline-offset: 2px;
 }
 
-/* lane background, faint center line where the waveform will sit */
+/* lane outline */
 .stem-progress::-webkit-slider-runnable-track {
-  height: var(--lane-h);
+  height: var(--lane-fit);
   border-radius: 6px;
-  background:
-    linear-gradient(to bottom, transparent calc(50% - 0.5px), #262626 calc(50% - 0.5px), #262626 calc(50% + 0.5px), transparent calc(50% + 0.5px)),
-    #0b0b0b;
+  background: transparent;
   box-shadow: inset 0 0 0 1px #1f1f1f;
 }
 
 .stem-progress::-moz-range-track {
-  height: var(--lane-h);
+  height: var(--lane-fit);
   border-radius: 6px;
-  background:
-    linear-gradient(to bottom, transparent calc(50% - 0.5px), #262626 calc(50% - 0.5px), #262626 calc(50% + 0.5px), transparent calc(50% + 0.5px)),
-    #0b0b0b;
+  background: transparent;
   box-shadow: inset 0 0 0 1px #1f1f1f;
 }
 
-/* playhead, with played region drawn by its shadow (webkit) */
+/* playhead */
 .stem-progress::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 2px;
-  height: var(--lane-h);
-  background: var(--accent);
+  width: 1px;
+  height: var(--lane-fit);
+  background: #fff;
   border-radius: 0;
-  box-shadow:
-    0 0 8px 1px var(--accent-glow),
-    -2000px 0 0 2000px rgba(255, 138, 31, 0.1);
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.35);
   cursor: pointer;
 }
 
-.stem-progress::-moz-range-progress {
-  height: var(--lane-h);
-  background: rgba(255, 138, 31, 0.1);
-  border-radius: 6px 0 0 6px;
-}
-
 .stem-progress::-moz-range-thumb {
-  width: 2px;
-  height: var(--lane-h);
-  background: var(--accent);
+  width: 1px;
+  height: var(--lane-fit);
+  background: #fff;
   border: none;
   border-radius: 0;
-  box-shadow: 0 0 8px 1px var(--accent-glow);
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.35);
   cursor: pointer;
 }
 
@@ -364,7 +418,6 @@
 
 @media (max-width: 600px), (orientation: portrait) {
   .studio-page {
-    --lane-h: 34px;
     padding: 10px;
     gap: 10px;
   }
