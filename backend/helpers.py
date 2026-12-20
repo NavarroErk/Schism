@@ -89,6 +89,9 @@ def process_file_job(job_id, output_format, demucs_model):
     update_job_status(job_id, "Success")
 
 
+COOKIES_FILE = os.path.join("cookies", "cookies.txt")
+
+
 def run_ytdlp(job_id, url):
     try:
         update_job_status(job_id, "Downloading Audio", None)
@@ -100,6 +103,9 @@ def run_ytdlp(job_id, url):
                 {'key': 'FFmpegExtractAudio', 'preferredcodec': 'wav'}
                 ]
         }
+        # optional youtube cookies, for when youtube asks to "confirm you're not a bot"
+        if os.path.exists(COOKIES_FILE):
+            options['cookiefile'] = COOKIES_FILE
 
 
         downloaded_title = ""

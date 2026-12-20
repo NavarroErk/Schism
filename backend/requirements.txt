@@ -2,7 +2,7 @@
 torch==2.14.1+cpu
 fastapi==0.143.2
 uvicorn[standard]==0.54.0
-yt-dlp
+yt-dlp[default,deno]
 demucs==4.1.0
 numpy==2.5.4
 python-multipart==0.0.32

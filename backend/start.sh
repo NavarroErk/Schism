@@ -5,11 +5,11 @@ PGID=${PGID:-1000}
 # update yt-dlp while still root
 if [ "$YTDLP_AUTO_UPDATE" != "false" ]; then
     echo "Updating yt-dlp"
-    pip install -U -q yt-dlp || echo "yt-dlp update failed, using installed version"
+    pip install -U -q "yt-dlp[default,deno]" || echo "yt-dlp update failed, using installed version"
 fi
 
 # set data folders perms to PUID:PGID if not already done
-for dir in /app/jobs /app/logs /app/models; do
+for dir in /app/jobs /app/logs /app/models /app/cookies; do
     mkdir -p "$dir"
     if [ "$(stat -c %u:%g "$dir")" != "$PUID:$PGID" ]; then
         echo "Setting owner of $dir to $PUID:$PGID"

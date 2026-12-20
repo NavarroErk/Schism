@@ -8,6 +8,7 @@ services:
       - ./data/jobs:/app/jobs
       - ./data/logs:/app/logs
       - ./data/models:/app/models
+      # - ./data/cookies:/app/cookies  # optional, put cookies.txt here if youtube asks to sign in
     environment:
       - TZ=UTC
       - YTDLP_AUTO_UPDATE=true
