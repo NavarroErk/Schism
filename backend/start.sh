@@ -17,6 +17,11 @@ for dir in /app/jobs /app/logs /app/models /app/cookies; do
     fi
 done
 
+# fix cookies.txt owner
+if [ -f /app/cookies/cookies.txt ]; then
+    chown "$PUID:$PGID" /app/cookies/cookies.txt
+fi
+
 export HOME=/tmp
 
 # drop root and start the app as PUID:PGID
